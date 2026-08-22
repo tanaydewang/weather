@@ -5,14 +5,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const forecastContainer = document.getElementById('forecast-container');
     const loadingMessage = document.getElementById('loading-message');
     const errorMessage = document.getElementById('error-message');
+    const emptyMessage = document.getElementById('empty-message');
 
-    // Define major European cities with their approximate coordinates
-    // Used Google Maps to get these coordinates for better accuracy.
     const europeanCities = {
         london: { name: 'London', lat: 51.5074, lon: -0.1278 },
         paris: { name: 'Paris', lat: 48.8566, lon: 2.3522 },
         rome: { name: 'Rome', lat: 41.9028, lon: 12.4964 },
-        berlin: { name: 'Berlin', lat: 52.5200, lon: 13.4050 },
+        berlin: { name: 'Berlin', lat: 52.52, lon: 13.405 },
         madrid: { name: 'Madrid', lat: 40.4168, lon: -3.7038 },
         amsterdam: { name: 'Amsterdam', lat: 52.3676, lon: 4.9041 },
         barcelona: { name: 'Barcelona', lat: 41.3851, lon: 2.1734 },
@@ -27,167 +26,116 @@ document.addEventListener('DOMContentLoaded', () => {
         budapest: { name: 'Budapest', lat: 47.4979, lon: 19.0402 }
     };
 
-    // Populate the dropdown with cities
-    for (const key in europeanCities) {
-        if (europeanCities.hasOwnProperty(key)) {
-            const option = document.createElement('option');
-            option.value = key;
-            option.textContent = europeanCities[key].name;
-            citySelect.appendChild(option);
-        }
-    }
-
-    // Event listener for the "Get Forecast" button
-    getForecastBtn.addEventListener('click', () => {
-        const selectedCityKey = citySelect.value;
-
-        if (selectedCityKey) {
-            const city = europeanCities[selectedCityKey];
-            fetchWeather(city.lat, city.lon, city.name);
-        } else {
-            // Provide feedback if no city is selected
-            errorMessage.textContent = 'Please select a city to get the forecast.';
-            errorMessage.style.display = 'block';
-            forecastContainer.innerHTML = ''; // Clear previous forecast
-            selectedCityName.textContent = '';
-        }
+    Object.entries(europeanCities).forEach(([key, city]) => {
+        const option = document.createElement('option');
+        option.value = key;
+        option.textContent = city.name;
+        citySelect.appendChild(option);
     });
 
-    // Async function to fetch weather data from 7Timer API
-    async function fetchWeather(lat, lon, cityName) {
-        // Clear previous forecast, show loading message, hide error message
-        forecastContainer.innerHTML = '';
-        selectedCityName.textContent = `Loading forecast for ${cityName}...`;
-        loadingMessage.style.display = 'block';
-        errorMessage.style.display = 'none';
+    const setState = (state) => {
+        loadingMessage.hidden = state !== 'loading';
+        errorMessage.hidden = state !== 'error';
+        emptyMessage.hidden = state !== 'empty';
+        forecastContainer.setAttribute('aria-busy', state === 'loading' ? 'true' : 'false');
+    };
 
-        // 7Timer! API endpoint for civil light forecast (7 days)
-        // product=civillight gives a simplified 7-day forecast
-        const apiUrl = `http://www.7timer.info/bin/api.pl?lon=${lon}&lat=${lat}&product=civillight&output=json`;
+    const setLoading = (isLoading) => {
+        getForecastBtn.disabled = isLoading;
+        getForecastBtn.querySelector('span').textContent = isLoading ? 'Loading…' : 'Get forecast';
+    };
+
+    const loadSelectedForecast = () => {
+        const city = europeanCities[citySelect.value];
+        if (!city) {
+            selectedCityName.textContent = 'Select a city to begin';
+            forecastContainer.querySelectorAll('.weather-card').forEach((card) => card.remove());
+            errorMessage.textContent = 'Choose a city above to load its forecast.';
+            setState('error');
+            return;
+        }
+        fetchWeather(city.lat, city.lon, city.name);
+    };
+
+    getForecastBtn.addEventListener('click', loadSelectedForecast);
+    citySelect.addEventListener('change', () => {
+        if (citySelect.value) loadSelectedForecast();
+    });
+
+    async function fetchWeather(lat, lon, cityName) {
+        forecastContainer.querySelectorAll('.weather-card').forEach((card) => card.remove());
+        selectedCityName.textContent = `Loading ${cityName}…`;
+        setState('loading');
+        setLoading(true);
+
+        const apiUrl = `https://www.7timer.info/bin/api.pl?lon=${lon}&lat=${lat}&product=civillight&output=json`;
 
         try {
             const response = await fetch(apiUrl);
-            if (!response.ok) {
-                // Handle HTTP errors (e.g., 404, 500)
-                throw new Error(`HTTP error! status: ${response.status}`);
-            }
+            if (!response.ok) throw new Error(`Request failed (${response.status})`);
             const data = await response.json();
-
-            if (data.dataseries && data.dataseries.length > 0) {
-                displayForecast(data.dataseries, cityName);
-            } else {
-                // Handle cases where data is returned but is empty or malformed
-                throw new Error('No forecast data available for this city.');
-            }
+            if (!Array.isArray(data.dataseries) || data.dataseries.length === 0) throw new Error('No forecast data was returned.');
+            displayForecast(data.dataseries, cityName);
         } catch (error) {
             console.error('Error fetching weather data:', error);
-            loadingMessage.style.display = 'none';
-            errorMessage.textContent = `Failed to load forecast for ${cityName}. Error: ${error.message}`;
-            errorMessage.style.display = 'block';
-            selectedCityName.textContent = ''; // Clear city name on error
+            selectedCityName.textContent = `Forecast unavailable for ${cityName}`;
+            errorMessage.innerHTML = `We couldn't load this forecast right now. <button class="retry-button" type="button">Try again</button>`;
+            errorMessage.querySelector('.retry-button').addEventListener('click', fetchWeather.bind(null, lat, lon, cityName));
+            setState('error');
         } finally {
-            loadingMessage.style.display = 'none'; // Ensure loading message is hidden
+            setLoading(false);
         }
     }
 
-    // Function to display the fetched forecast data
     function displayForecast(dataseries, cityName) {
-        loadingMessage.style.display = 'none';
-        errorMessage.style.display = 'none';
-        forecastContainer.innerHTML = ''; // Clear existing cards
-        selectedCityName.textContent = `7-Day Forecast for ${cityName}`;
-
-        // Get current date to correctly calculate future dates
+        setState('ready');
+        selectedCityName.textContent = `7-day forecast for ${cityName}`;
         const today = new Date();
 
-        // 7Timer 'civillight' product typically returns data for 7 days
-        // We'll iterate through the first 7 entries for the 7-day forecast.
-        for (let i = 0; i < Math.min(dataseries.length, 7); i++) {
-            const dayData = dataseries[i];
-            const dateForCard = new Date(today); // Create a new Date object for each day
-            dateForCard.setDate(today.getDate() + i); // Add 'i' days to today's date
-
-            const dayName = dateForCard.toLocaleDateString('en-US', { weekday: 'short' }); // e.g., Mon
-            const monthName = dateForCard.toLocaleDateString('en-US', { month: 'short' }); // e.g., Jul
-            const dayOfMonth = dateForCard.getDate(); // e.g., 24
-
-            const weatherIconClass = getWeatherIconClass(dayData.weather);
-            // The 7Timer API returns temperature in Celsius, so no conversion is needed.
-            // We use .toFixed(0) to round the temperature to a whole number.
-            const minTempC = dayData.temp2m.min.toFixed(0);
-            const maxTempC = dayData.temp2m.max.toFixed(0);
-            const windSpeed = dayData.wind10m_max; // Max wind speed at 10m in m/s
-
+        dataseries.slice(0, 7).forEach((dayData, index) => {
+            const date = new Date(today);
+            date.setDate(today.getDate() + index);
+            const dayLabel = index === 0 ? 'Today' : date.toLocaleDateString('en-US', { weekday: 'short' });
+            const dateLabel = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
             const weatherDescription = getWeatherDescription(dayData.weather);
+            const minTemp = Number(dayData.temp2m?.min ?? 0).toFixed(0);
+            const maxTemp = Number(dayData.temp2m?.max ?? 0).toFixed(0);
+            const windSpeed = Number(dayData.wind10m_max ?? 0).toFixed(0);
 
-            const weatherCard = document.createElement('div');
-            weatherCard.classList.add('weather-card');
-
+            const weatherCard = document.createElement('article');
+            weatherCard.className = `weather-card${index === 0 ? ' is-today' : ''}`;
             weatherCard.innerHTML = `
-                <h3>${dayName}, ${monthName} ${dayOfMonth}</h3>
-                <div class="weather-icon ${weatherIconClass}"></div>
-                <p>${weatherDescription}</p>
-                <p class="temperature">${minTempC}°C / ${maxTempC}°C</p>
-                <p>Wind: ${windSpeed} m/s</p>
+                <div class="card-date"><strong>${dayLabel}</strong><span>${dateLabel}</span></div>
+                <div class="weather-icon ${getWeatherIconClass(dayData.weather)}" role="img" aria-label="${weatherDescription}"></div>
+                <p class="condition">${weatherDescription}</p>
+                <p class="temperature"><span>${maxTemp}°</span><small>${minTemp}°</small></p>
+                <p class="wind"><span aria-hidden="true">↗</span> ${windSpeed} m/s</p>
             `;
             forecastContainer.appendChild(weatherCard);
-        }
+        });
     }
 
-    // Helper function to map 7Timer weather codes to CSS classes for icons
-    // Refer to 7Timer! documentation for a full list of weather codes:
-    // http://www.7timer.info/doc.php?lang=en
     function getWeatherIconClass(weatherCode) {
-        switch (weatherCode) {
-            case 'clear': return 'icon-clear';
-            case 'pcloudy': return 'icon-pcloudy'; // Partly Cloudy
-            case 'cloudy': return 'icon-cloudy';    // Cloudy
-            case 'lightrain': return 'icon-lightrain';// Light Rain
-            case 'rain': return 'icon-rain';        // Rain
-            case 'snow': return 'icon-snow';        // Snow
-            case 'ts': return 'icon-ts';            // Thunderstorm
-            case 'tsrain': return 'icon-tsrain';    // Thunderstorm with Rain
-            case 'fog': return 'icon-fog';          // Fog
-            case 'ishower': return 'icon-ishower';  // Isolated showers
-            case 'mshower': return 'icon-mshower';  // Moderate showers
-            case 'oshower': return 'icon-oshower';  // Occasional showers
-            case 'sleet': return 'icon-sleet';      // Sleet
-            case 'wind': return 'icon-wind';        // Windy (often combined with other conditions)
-            case 'lightts': return 'icon-ts'; // Light thunderstorm - using ts icon
-            case 'lightsnow': return 'icon-snow'; // Light snow - using snow icon
-
-            // Default fallback if code is not matched
-            default: return 'icon-default';
-        }
+        const classes = {
+            clear: 'icon-clear', pcloudy: 'icon-pcloudy', cloudy: 'icon-cloudy',
+            lightrain: 'icon-lightrain', rain: 'icon-rain', snow: 'icon-snow',
+            ts: 'icon-ts', tsrain: 'icon-tsrain', fog: 'icon-fog', ishower: 'icon-ishower',
+            mshower: 'icon-oshower', oshower: 'icon-oshower', sleet: 'icon-rainsnow',
+            wind: 'icon-wind', lightts: 'icon-ts', lightsnow: 'icon-lightsnow'
+        };
+        return classes[weatherCode] || 'icon-default';
     }
 
-    // Helper function to provide human-readable descriptions for weather codes
     function getWeatherDescription(weatherCode) {
-        switch (weatherCode) {
-            case 'clear': return 'Clear Sky';
-            case 'pcloudy': return 'Partly Cloudy';
-            case 'cloudy': return 'Cloudy';
-            case 'lightrain': return 'Light Rain';
-            case 'rain': return 'Rainy';
-            case 'snow': return 'Snowy';
-            case 'ts': return 'Thunderstorm';
-            case 'tsrain': return 'Thunderstorm with Rain';
-            case 'fog': return 'Foggy';
-            case 'ishower': return 'Isolated Showers';
-            case 'mshower': return 'Moderate Showers';
-            case 'oshower': return 'Occasional Showers';
-            case 'sleet': return 'Sleet';
-            case 'wind': return 'Windy';
-            case 'lightts': return 'Light Thunderstorm';
-            case 'lightsnow': return 'Light Snow';
-            default: return 'Unknown';
-        }
+        const descriptions = {
+            clear: 'Clear skies', pcloudy: 'Partly cloudy', cloudy: 'Cloudy', lightrain: 'Light rain',
+            rain: 'Rainy', snow: 'Snowy', ts: 'Thunderstorm', tsrain: 'Stormy rain', fog: 'Foggy',
+            ishower: 'Scattered showers', mshower: 'Moderate showers', oshower: 'Occasional showers',
+            sleet: 'Sleet', wind: 'Windy', lightts: 'Light thunderstorm', lightsnow: 'Light snow'
+        };
+        return descriptions[weatherCode] || 'Mixed conditions';
     }
 
-    // Optional: Load forecast for a default city (e.g., London) on page load
-    // This provides immediate content to the user.
-    if (citySelect.value === "") { // Only if no city is pre-selected by browser
-        citySelect.value = 'london';
-        fetchWeather(europeanCities.london.lat, europeanCities.london.lon, europeanCities.london.name);
-    }
+    citySelect.value = 'london';
+    loadSelectedForecast();
 });
