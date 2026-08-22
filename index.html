@@ -1,36 +1,60 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>European City Weather Forecast</title>
+    <meta name="description" content="A simple seven-day weather forecast for major European cities.">
+    <title>Skyline | European weather forecast</title>
     <link rel="stylesheet" href="master.css">
 </head>
 <body>
-    <header>
-        <h1>7-Day European Weather Forecast</h1>
+    <header class="site-header">
+        <div class="header-inner">
+            <a class="brand" href="./" aria-label="Skyline weather home"><span class="brand-mark" aria-hidden="true">☼</span><span>Skyline</span></a>
+            <span class="header-note">Simple forecasts for your next plan</span>
+        </div>
     </header>
 
-    <main>
-        <section class="city-selection">
-            <label for="city-select">Select a City:</label>
-            <select id="city-select">
-                <option value="">--Please choose an option--</option>
-                </select>
-            <button id="get-forecast-btn">Get Forecast</button>
+    <main class="page-shell">
+        <section class="intro" aria-labelledby="page-title">
+            <p class="eyebrow"><span class="eyebrow-dot"></span> Europe / 7-day outlook</p>
+            <h1 id="page-title">Know what the sky has planned.</h1>
+            <p class="intro-copy">Choose a city to get a quick, readable forecast that helps you plan the next week.</p>
         </section>
 
-        <section class="weather-display">
-            <h2 id="selected-city-name"></h2>
-            <div id="forecast-container">
-                <p id="loading-message" style="display: none;">Loading forecast...</p>
-                <p id="error-message" style="display: none; color: red;">Could not retrieve weather data. Please try again or choose another city.</p>
+        <section class="control-card" aria-label="Forecast controls">
+            <div class="control-copy">
+                <span class="control-label">Your destination</span>
+                <label for="city-select">Select a city for its local forecast</label>
+            </div>
+            <div class="control-row">
+                <select id="city-select" aria-describedby="city-help">
+                    <option value="">Choose a city</option>
+                </select>
+                <button id="get-forecast-btn" type="button"><span>Get forecast</span><span aria-hidden="true">→</span></button>
+            </div>
+            <p id="city-help" class="control-help">Forecasts update when you choose a new city.</p>
+        </section>
+
+        <section class="weather-display" aria-labelledby="selected-city-name">
+            <div class="display-heading">
+                <div>
+                    <p class="eyebrow">Your week at a glance</p>
+                    <h2 id="selected-city-name">Select a city to begin</h2>
+                </div>
+                <span class="unit-note">Temperatures in °C</span>
+            </div>
+            <div id="forecast-container" aria-live="polite" aria-busy="false">
+                <div id="loading-message" class="state-message loading-state" hidden><span class="loader" aria-hidden="true"></span><span>Loading forecast…</span></div>
+                <div id="error-message" class="state-message error-state" role="alert" hidden></div>
+                <div id="empty-message" class="state-message empty-state"><span class="empty-icon" aria-hidden="true">☁</span><span>Select a city above to see the seven-day outlook.</span></div>
             </div>
         </section>
     </main>
 
-    <footer>
-        <p>&copy; 2025 European Travel Agency. Powered by <a href="http://www.7timer.info/doc.php?lang=en" target="_blank">7Timer API</a>.</p>
+    <footer class="site-footer">
+        <p>Weather data by <a href="https://www.7timer.info/doc.php?lang=en" target="_blank" rel="noreferrer">7Timer</a>.</p>
+        <p>Made for clearer travel planning.</p>
     </footer>
 
     <script src="main.js"></script>
